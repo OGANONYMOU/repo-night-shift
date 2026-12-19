@@ -6,7 +6,7 @@ import type { TestSummary } from './analysis/flake.ts';
 import { redact } from './security/redact.ts';
 import { atomicWrite } from './storage.ts';
 
-interface Item { name: string; evidence: string }
+interface Item { name: string; evidence: string; versionGap?: { current: string; latest: string } }
 interface Answer { likelyCause?: string; nextStep?: string }
 export interface Explanation extends Answer { name: string }
 
@@ -22,7 +22,9 @@ export function itemsFor(tests: TestSummary[], packages: DependencySummary['pack
   for (const { name, current, latest, severity, score } of packages) {
     if (!score) continue;
     const pkg = redact(name).slice(0, 200);
-    items.push({ name: `Package: ${pkg}`, evidence: JSON.stringify({ package: pkg,
+    const versionGap = current && latest && current !== latest
+      ? { current: redact(current), latest: redact(latest) } : undefined;
+    items.push({ name: `Package: ${pkg}`, versionGap, evidence: JSON.stringify({ package: pkg,
       current: current ? redact(current) : null, latest: latest ? redact(latest) : null, severity }) });
   }
   return items;
@@ -43,10 +45,22 @@ export async function explain(dir: string, items: Item[], ask: (text: string) =>
   }
 }
 
+function claimsCurrent(text = '') {
+  const plain = text.toLowerCase().replace(/[*_`]/g, '').replace(/[-‐‑–]/g, ' ').replace(/\s+/g, ' ').trim();
+  // Match assertions, not references such as “the current version” or “upgrade to the latest”.
+  return /^(?:current|latest|up to date)(?:[.!;,]|$)/.test(plain)
+    || /\b(?:is|are|already|remains|appears to be|reached|running|using|on|at|has|matches) (?:(?:now|currently|still|running|using|on|at|the|its) ){0,4}(?:current|latest|up to date)\b/.test(plain);
+}
+
 export function answers(dir: string, items: Item[]): Explanation[] {
   return items.map(item => {
     const path = cachePath(dir, item);
     const answer: Answer = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
+    // Validate on read so previous runs' cached replies cannot bypass the guard.
+    if (item.versionGap && (claimsCurrent(answer.likelyCause) || claimsCurrent(answer.nextStep))) {
+      const { current, latest } = item.versionGap;
+      return { name: item.name, nextStep: `Review the update from installed version ${current} to latest version ${latest}.` };
+    }
     return { name: item.name, ...answer };
   });
 }

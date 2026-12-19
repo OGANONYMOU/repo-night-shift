@@ -8,6 +8,8 @@ Run `0f7ec29a` completed **184 batches** on December 19, 2026, from **12:06:47 t
 
 The separate six-minute **plug test passed all eight checks**. After SIGKILL at 90 seconds, it resumed once with the same run ID, log and deadline, counted 19 batches without duplicates and produced a valid report.
 
+The run’s report preserves the unedited output of a local 3B model, apart from local path redactions. The package contradiction guard was added after this run.
+
 ## Why a team keeps it running
 
 A green CI run tells you a test passed once. It cannot tell you that the same test failed three times in the next ten runs. Repeating tests against an unchanged checkout gives the team a failure rate, the first error and its location. The morning handoff separates intermittent failures from tests that fail every time and ranks dependency issues for review.
