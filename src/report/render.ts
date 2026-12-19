@@ -15,6 +15,7 @@ export interface MorningReport {
   tests: TestSummary[];
   dependencies: DependencySummary;
   changes?: string;
+  modelCause?: string | null;
   nextSteps: string[];
 }
 
@@ -67,6 +68,9 @@ export function renderReport(report: MorningReport) {
     `- Run ID: ${escapeText(runId)}`, `- Start time (UTC): ${new Date(startedAt).toISOString()}`,
     `- Hours run: ${hours}`, `- Batches done: ${batches}`, `- Resume count: ${resumes}`, `- Status: ${escapeText(status)}`, '',
     '## Summary', '', summary(report, flaky.length, failing.length), '',
+    ...(report.modelCause === undefined ? [] : [report.modelCause
+      ? `Likely cause (model): ${escapeText(report.modelCause)}`
+      : 'Model text missing: likely cause and next step unavailable.', '']),
     '## Flaky tests', '',
     '| Test | Runs | Fails | Flake rate | Likely cause | First failure evidence |',
     '| --- | ---: | ---: | ---: | --- | --- |', ...flaky.map(flakyRow), '',

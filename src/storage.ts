@@ -62,13 +62,13 @@ function directoryBytes(directory: string): number {
   return total;
 }
 
-export function writeState(state: RunState, directory = 'state') {
+export function writeState(state: RunState, directory = 'state', storageRoot = directory) {
   if (!validState(state)) throw new Error('Invalid run state');
   mkdirSync(directory, { recursive: true });
   const path = join(directory, 'run.json');
   let data = JSON.stringify(state);
   if (state.output) {
-    const used = directoryBytes(directory);
+    const used = directoryBytes(storageRoot);
     const previous = statSync(path, { throwIfNoEntry: false })?.size ?? 0;
     if (used > 200_000_000 || used - previous + Buffer.byteLength(data) > 200_000_000) {
       data = JSON.stringify({ ...state, output: undefined });

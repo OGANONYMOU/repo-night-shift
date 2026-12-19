@@ -10,7 +10,13 @@ Use Node.js 22.18+ and npm. Run `npm ci`, `npm run lint`, `npm run typecheck`, `
 
 Run `cd fixtures/sample-app`, `npm ci`, then `npm test` for TAP output. Each of three simulated faults independently triggers with probability `FLAKE_RATE` (default `0.3`). Use `FLAKE_RATE=0 npm test` for all passes or `FLAKE_RATE=1 npm test` to see all failure messages. The sample intentionally pins vulnerable packages for `npm outdated` and `npm audit`; do not use them in production.
 
-The night loop is not implemented yet. The planned live model is local Ollama `llama3.1:8b`. See `.env.example` for defaults.
+## Single-batch smoke test
+
+With the trusted fixture installed, start local Ollama with `llama3.1:8b` available, then run `npm run smoke` from the project root. See `.env.example` for defaults. This manual command runs the configured test command once, then `npm outdated --json` and `npm audit --json` (registry access required). It uses Ollama's local `/api/chat` endpoint without a key. Automated tests inject an offline provider and saved command results instead.
+
+Evidence and Omega checkpoints live in `state/runs/<run-id>/`, logs in `runs/`, and the report in `reports/morning-report.md`. After an interruption, rerun the same command with the same target and configuration to resume. A completed run clears the active pointer, so the next invocation starts fresh. Do not start concurrent runs. If Triage cannot obtain valid short model text, the report still contains the measured results and labels the missing text; the smoke command exits nonzero. One batch is insufficient to classify a test as flaky.
+
+The hourly night loop is not implemented yet.
 
 ## CI setup
 
