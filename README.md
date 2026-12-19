@@ -2,6 +2,12 @@
 
 Repo Night Shift repeats a trusted repository’s tests overnight, checks npm dependencies hourly, and writes a Markdown report for the morning. It runs locally and does not apply fixes, commit, or push.
 
+## Evidence
+
+Run `0f7ec29a` completed **184 batches** on December 19, 2026, from **12:06:47 to 18:36:47 UTC**. The [morning report](evidence/morning-report.md) shows the results for all three flaky tests and both dependencies. The [full JSON Lines log](evidence/night-run-0f7ec29a.log) records one Triage error and a retry on batch 6, with no `STEP_FAILED` or `RESUMED` events.
+
+The separate six-minute **plug test passed all eight checks**. After SIGKILL at 90 seconds, it resumed once with the same run ID, log and deadline, counted 19 batches without duplicates and produced a valid report.
+
 ## Why a team keeps it running
 
 A green CI run tells you a test passed once. It cannot tell you that the same test failed three times in the next ten runs. Repeating tests against an unchanged checkout gives the team a failure rate, the first error and its location. The morning handoff separates intermittent failures from tests that fail every time and ranks dependency issues for review.
