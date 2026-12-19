@@ -1,39 +1,95 @@
 # Repo Night Shift
 
-An overnight repository health monitor for the WeMakeDevs Night Shift hackathon. Repeated tests reveal intermittent failures a single CI run can miss. The morning report combines that evidence with hourly dependency checks.
+Repo Night Shift repeats a trusted repository’s tests overnight, checks npm dependencies hourly, and writes a Markdown report for the morning. It runs locally and does not apply fixes, commit, or push.
 
-## Development
+## Why a team keeps it running
 
-Use Node.js 22.18+ and npm. Run `npm ci`, `npm run lint`, `npm run typecheck`, `npm test` and `npm run test:coverage`. Coverage goes to `coverage/lcov.info`. Tests use an offline Omega provider; no Ollama server or API key is needed.
+A green CI run tells you a test passed once. It cannot tell you that the same test failed three times in the next ten runs. Repeating tests against an unchanged checkout gives the team a failure rate, the first error and its location. The morning handoff separates intermittent failures from tests that fail every time and ranks dependency issues for review.
 
-## Trusted sample target
+TypeScript computes the numbers. Two Omega agents collect and triage the evidence. Local Ollama suggests a cause and next step for each issue. If the model is unavailable, the measurements still appear.
 
-Run `cd fixtures/sample-app`, `npm ci`, then `npm test` for TAP output. Each of three simulated faults independently triggers with probability `FLAKE_RATE` (default `0.3`). Use `FLAKE_RATE=0 npm test` for all passes or `FLAKE_RATE=1 npm test` to see all failure messages. The sample intentionally pins vulnerable packages for `npm outdated` and `npm audit`; do not use them in production.
+## Setup
 
-## Single-batch smoke test
+Use Node.js **22.18+**, npm and a POSIX host (macOS or Linux). Allow at least **500 MB free** to start a run. Dependency checks need npm registry access. Model text needs local Ollama, not a cloud API key.
 
-With the trusted fixture installed, start local Ollama with `llama3.2:3b` available, then run `npm run smoke` from the project root. Node loads `.env` when present; shell variables take precedence. See `.env.example` for defaults. This manual command runs the configured test command once, then `npm outdated --json` and `npm audit --json` (registry access required). It uses Ollama's local `/api/chat` endpoint without a key. Automated tests inject an offline provider and saved command results instead.
+From the project root, with no monitor running:
 
-Evidence and Omega checkpoints live in `state/runs/<run-id>/`, logs in `runs/`, and the report in `reports/morning-report.md`. After an interruption, rerun the same command with the same target and configuration to resume. A completed run clears the active pointer, so the next invocation starts fresh. Do not start concurrent runs. If Triage cannot obtain valid short model text, the report still contains the measured results and labels the missing text; the smoke command exits nonzero. One batch is insufficient to classify a test as flaky.
+```sh
+npm ci --ignore-scripts
+npm --prefix fixtures/sample-app ci --ignore-scripts
+ollama pull llama3.2:3b
+```
 
-## Overnight run and recovery
+If Ollama is not already running, start `ollama serve` in another terminal before pulling the model. The trusted sample at `fixtures/sample-app` intentionally has three intermittent tests and two vulnerable dependencies. A failing fixture test is expected; the monitor’s own tests are separate.
 
-Run `npm run night` from the project root. The defaults are 6.5 hours, a 120-second pause between batches and hourly dependency checks. On macOS the launcher uses `caffeinate -i` to prevent idle sleep. It does not prevent lid-close sleep. Allow at least 500 MB free space. Do not run two monitors at once.
+For a quick check, run `npm run smoke`. It runs one batch, both npm checks and Triage, then writes `reports/morning-report.md`. One batch is insufficient to classify a test as flaky. Missing requested model text gives the smoke command a nonzero exit even if the report was written.
 
-The loop saves its original deadline and hourly check time in `state/run.json`. SIGINT or SIGTERM drains the current step and logs `SHUTDOWN`. Run the same command again to resume with the original target, log and deadline. A completed night moves its state to `state/runs/<run-id>/run.json`. Each numbered batch has its own Omega checkpoint. Failed steps retry after 1, 2 and 4 seconds. A dependency command interrupted after it was claimed but before its results were saved is marked unavailable rather than run twice.
+## Run overnight
 
-The report updates after each batch. Only flaky or consistently failing tests and packages with positive risk scores get model requests. Each request contains one item's evidence; unchanged answers are reused from the run's `answers/` directory. Summary numbers are always computed locally.
+```sh
+npm run night
+```
 
-`npm run plug-test` runs a six-minute recovery drill against the installed trusted fixture and local Ollama. It kills the child after 90 seconds, restarts it, and checks the log, saved batches and report. Its separate `state/plug-*` working directory is printed at startup and retained for inspection.
+The default run lasts **6.5 hours**, with a two-minute pause after each batch. Dependency checks run after the first test batch and at the first eligible batch at least an hour after the previous check. On macOS, `caffeinate -i` prevents idle sleep, not lid-close sleep. Keep the checkout unchanged and run only one monitor at a time.
 
-## CI setup
+- **Follow progress:** `runs/<ISO-timestamp>-<run-id>.log` contains JSON Lines, including a heartbeat every five minutes. The report updates after each completed workflow.
+- **Stop:** press Ctrl-C or send SIGTERM. Let the current step drain and wait for `SHUTDOWN` before restarting.
+- **Resume:** rerun `npm run night` with the same target, command and settings. The loop reuses the run ID, log and **original deadline**. Downtime counts toward the night. Look for `RESUMED` in the log.
+- **After completion:** `state/run.json` moves to `state/runs/<run-id>/run.json`. The next night starts fresh. Save the report before another night or smoke run if you want to keep it.
 
-Set the GitHub Actions secret `SONAR_TOKEN`. CI reads the organization and project key from `sonar-project.properties`. Keep Automatic Analysis off. Pushes to main and same-repository PRs targeting main wait for the Cloud gate. Fork PRs run local checks without exposing credentials.
+## Test crash recovery
 
-## Design
+Run `npm run plug-test` separately from a real night. The drill monitors the trusted sample for six minutes with ten-second pauses. It sends SIGKILL to its child after 90 seconds, restarts it and prints pass/fail checks for the run ID, deadline, log, resume count, unique batches and report. Its working directory is printed at startup and retained under `state/plug-*`.
 
-See [architecture](docs/ARCHITECTURE.md), [security](docs/SECURITY.md) and [rules](docs/RULES.md). See [the plan](docs/PLAN.md) for scoring and reporting rules.
+## Sample morning report
 
-Built with Tirion as the main coding tool, agents on Omega, and SonarQube Cloud analysis configured in CI.
+This excerpt shows the summary and one item from a completed recovery drill. Model suggestions are hypotheses, not verified fixes.
 
-Future work: safe upgrades on a separate branch and a payment API change watcher.
+> Across 19 batches, 3 tests were tracked: 3 flaky tests and 0 consistently failing tests. The dependency check listed 2 packages for review.
+>
+> **Test: shared state: cart starts empty**
+>
+> **Likely cause (model):** The test is failing due to a non-empty cart in the shared state, which is unexpected.
+>
+> **Next:** Inspect the code where the cart is initialized and updated to verify that it is being set to an empty state.
+
+The full report includes run metadata, test evidence, dependency scores and up to three next steps. A test needs five non-skipped observations before classification. Its failure rate is `fails / (passes + fails)`. **Audit unavailable** means the score uses only the version gap, not that the package is safe. See [scoring and report rules](docs/PLAN.md).
+
+## Configuration
+
+Defaults work without `.env`. To override them, copy `.env.example` to `.env` in the project root and edit it. Exported shell variables take precedence. Start commands from the project root so relative paths resolve correctly.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `MODEL_PROVIDER` | `ollama` | Only local Ollama is supported. |
+| `MODEL_NAME` | `llama3.2:3b` | Installed Ollama model tag. |
+| `MODEL_API_KEY` | Empty | Must remain empty. |
+| `TARGET_REPO_PATH` | `./fixtures/sample-app` | Existing, trusted target directory. |
+| `TEST_COMMAND` | `npm test` | Executable and plain arguments; no shell quoting, pipes or redirects. Must emit flat Node TAP 13. |
+| `RUN_DURATION_HOURS` | `6.5` | Duration of a new night, not an extension on resume. |
+| `BATCH_INTERVAL_SECONDS` | `120` | Pause after a batch, not start-to-start cadence. |
+| `DEP_CHECK_INTERVAL_MINUTES` | `60` | Minimum interval between dependency checks. |
+| `TEST_TIMEOUT_SECONDS` | `300` | Timeout per test or npm command. |
+| `LOG_LEVEL` | `info` | Workflow verbosity: `debug`, `info`, `warn` or `error`. Night lifecycle events use `info`. |
+
+The active state stores the deadline, next batch time and last dependency check time, **not** the two interval settings. Keep the same environment when resuming.
+
+For direct fixture experiments only, `FLAKE_RATE=0 npm test` inside `fixtures/sample-app` forces passes; `FLAKE_RATE=1 npm test` forces failures. The default is `0.3` per test. The monitor does not forward this variable to target commands.
+
+## Security limits
+
+**There is no sandbox.** Test scripts can execute arbitrary code with your account’s permissions. Review the target and its npm scripts first. The wrapper restricts commands, environment, runtime and saved output, but cannot make untrusted code safe. npm sends dependency information to the configured registry. Treat local evidence, logs and reports as private. Read [security boundaries](docs/SECURITY.md) before changing targets.
+
+## Development and quality checks
+
+When no monitor is active, run `npm run lint`, `npm run typecheck`, `npm test` and `npm run test:coverage`. Coverage goes to `coverage/lcov.info`. Automated tests use offline providers and saved samples. CI uses the `SONAR_TOKEN` GitHub secret and project settings in `sonar-project.properties`; keep Automatic Analysis off when scanning from CI.
+
+Built with Tirion as the main coding tool, agents on Omega, quality checked by SonarQube Cloud
+
+See the [architecture and recovery diagram](docs/ARCHITECTURE.md) and [contribution rules](docs/RULES.md).
+
+## Next steps
+
+- Compare successive nights for the same target. The current “First night for this target” fallback does not establish that there was no earlier run.
+- Add a concurrent-run lock and stale temporary-file cleanup.
+- Support additional test output formats without guessing at unrecognized results.
