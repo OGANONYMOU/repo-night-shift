@@ -40,11 +40,14 @@ test('real Omega graph isolates tools, stores references, computes facts locally
   const result = await runBatch(f.options);
   assert.equal(result.status, 'succeeded');
   assert.deepEqual(f.commands, ['npm test', 'npm outdated --json', 'npm audit --json']);
-  assert.deepEqual(f.agents, ['collector', 'triage']);
-  assert.deepEqual(f.requests[0]?.tools.sort(), ['audit', 'batch', 'outdated']);
-  for (const name of ['batch', 'outdated', 'audit']) assert.ok(f.requests[0]?.text.includes(`${name}/run.json`));
-  assert.deepEqual(f.requests[1]?.tools, []);
-  assert.match(f.requests[1]!.text, /timed out waiting for session refresh/);
+  assert.deepEqual(f.agents, ['triage', 'triage']);
+  for (const request of f.requests) {
+    assert.deepEqual(request.tools, []);
+    assert.doesNotMatch(request.text, /session refresh|summary|priorities/);
+  }
+  assert.match(f.requests[0]!.text, /minimist/);
+  assert.doesNotMatch(f.requests[0]!.text, /lodash/);
+  assert.match(f.requests[1]!.text, /lodash/);
   const checkpoint = f.checkpoint(result.runId);
   assert.equal(JSON.parse(checkpoint).phase, 'finished');
   assert.match(checkpoint, /batch\/run.json/);
@@ -96,6 +99,7 @@ test('partial command output is not reported as successful evidence', async t =>
   await runBatch({ ...f.options, async execute(config, command) {
     return { ...await f.options.execute(config, command), truncated: true };
   } });
+  assert.deepEqual(f.agents, []);
   assert.match(f.report(), /unsupported test output; outdated unavailable/);
   assert.match(f.report(), /Audit unavailable/);
   assert.doesNotMatch(f.report(), /minimist/);

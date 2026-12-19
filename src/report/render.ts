@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TestSummary } from '../analysis/flake.ts';
 import type { DependencySummary } from '../analysis/deps.ts';
+import type { Explanation } from '../triage.ts';
 import { atomicWrite } from '../storage.ts';
 import { redact } from '../security/redact.ts';
 
@@ -15,7 +16,7 @@ export interface MorningReport {
   tests: TestSummary[];
   dependencies: DependencySummary;
   changes?: string;
-  modelCause?: string | null;
+  explanations?: Explanation[];
   nextSteps: string[];
 }
 
@@ -68,9 +69,6 @@ export function renderReport(report: MorningReport) {
     `- Run ID: ${escapeText(runId)}`, `- Start time (UTC): ${new Date(startedAt).toISOString()}`,
     `- Hours run: ${hours}`, `- Batches done: ${batches}`, `- Resume count: ${resumes}`, `- Status: ${escapeText(status)}`, '',
     '## Summary', '', summary(report, flaky.length, failing.length), '',
-    ...(report.modelCause === undefined ? [] : [report.modelCause
-      ? `Likely cause (model): ${escapeText(report.modelCause)}`
-      : 'Model text missing: likely cause and next step unavailable.', '']),
     '## Flaky tests', '',
     '| Test | Runs | Fails | Flake rate | Likely cause | First failure evidence |',
     '| --- | ---: | ---: | ---: | --- | --- |', ...flaky.map(flakyRow), '',
@@ -79,6 +77,13 @@ export function renderReport(report: MorningReport) {
     '## Dependencies', '',
     '| Package | Current | Latest | Severity | Risk score | Suggested action |',
     '| --- | --- | --- | --- | ---: | --- |', ...dependencies.packages.map(dependencyRow), '',
+    ...(report.explanations?.length ? ['## Item triage', ''] : []),
+    ...(report.explanations ?? []).flatMap(item => [
+      `### ${escapeText(item.name)}`, '',
+      ...(item.likelyCause ? [`- Likely cause (model): ${escapeText(item.likelyCause)}`] : []),
+      ...(item.nextStep ? [`- Next: ${escapeText(item.nextStep)}`] : []),
+      ...(!item.likelyCause && !item.nextStep ? ['Model text missing.'] : []), '',
+    ]),
     '## What changed since last night', '', escapeText(changes || 'First night for this target'), '',
     '## Next steps', '', ...nextSteps.slice(0, 3).map(step => `- ${escapeText(step)}`), '',
   ].join('\n');

@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { AgentWorkflowRunner, OllamaChatProvider } from '@future-agi/omega-core';
-import { commentary, nightWorkflow, type Provider } from './agents.ts';
+import { nightWorkflow, type Provider } from './agents.ts';
+import { answers, itemsFor } from './triage.ts';
 import type { Config } from './config.ts';
-import { evidenceStore } from './evidence.ts';
+import { evidenceStore, type Cycle } from './evidence.ts';
 import { createLogger } from './logger.ts';
 import { writeReport } from './report/render.ts';
 import type { runCommand } from './run-command.ts';
@@ -13,7 +14,8 @@ import { atomicWrite, readState, startRun, writeState } from './storage.ts';
 export type { Provider } from './agents.ts';
 type Checkpoint = Parameters<AgentWorkflowRunner['resume']>[2]['checkpoint'];
 
-interface BatchOptions {
+export interface BatchOptions {
+  cycle?: Cycle;
   config: Config;
   root?: string;
   provider?: Provider;
@@ -31,20 +33,16 @@ function loadCheckpoint(path: string, runId: string) {
   return saved;
 }
 
-function readNotes(output: unknown) {
-  if (!output || typeof output !== 'object' || !('content' in output) || typeof output.content !== 'string') return null;
-  return commentary(output.content);
-}
-
 export async function runBatch(options: BatchOptions) {
   const { root = '.', config, timeoutMs = 60_000 } = options;
   const stateRoot = join(root, 'state');
   const active = join(stateRoot, 'active-batch');
-  const state = readState(active) ?? startRun(active);
+  const { cycle } = options;
+  const state = cycle?.state ?? readState(active) ?? startRun(active);
   const { runId, startedAt } = state;
-  const store = evidenceStore(state, stateRoot, config, options.execute);
+  const store = evidenceStore(state, stateRoot, config, options.execute, cycle);
   mkdirSync(store.directory, { recursive: true });
-  const binding = join(store.directory, 'target.sha256');
+  const binding = join(store.runDirectory, 'target.sha256');
   const identity = JSON.stringify([config.TARGET_REPO_PATH, config.TEST_COMMAND]);
   const fingerprint = createHash('sha256').update(identity).digest('hex');
   if (!existsSync(binding)) atomicWrite(binding, fingerprint);
@@ -52,7 +50,7 @@ export async function runBatch(options: BatchOptions) {
   const path = join(store.directory, 'checkpoint.json');
   const checkpoint = loadCheckpoint(path, runId);
   const logger = createLogger(runId, join(root, 'runs'), console.log, process.env, config.LOG_LEVEL, new Date(startedAt));
-  if (checkpoint) {
+  if (checkpoint && !cycle) {
     state.counts.resumes = (state.counts.resumes ?? 0) + 1;
     writeState(state, active);
     const step = checkpoint.phase === 'failed' ? checkpoint.superstep : checkpoint.superstep + 1;
@@ -60,7 +58,7 @@ export async function runBatch(options: BatchOptions) {
   }
   const provider = options.provider ?? new OllamaChatProvider({ model: config.MODEL_NAME, timeoutMs });
   const { runtime, workflow } = nightWorkflow(store, provider, timeoutMs,
-    reason => logger.log('error', `Triage model text missing: ${reason}`));
+    reason => logger.log('error', `Triage model text missing: ${reason}`), options.drain);
   const runner = new AgentWorkflowRunner({ runtime, journal: false, onEvent(event) {
     if (event.kind === 'workflow.checkpointed' && event.checkpoint) {
       atomicWrite(path, JSON.stringify(event.checkpoint));
@@ -75,13 +73,14 @@ export async function runBatch(options: BatchOptions) {
     throw new Error('Omega workflow failed; checkpoint retained');
   }
   if (result.status === 'waiting') return { runId, status: result.status };
-  const notes = readNotes(result.output);
   const facts = store.analyze();
-  writeReport({ ...facts, runId, startedAt, batches: 1, resumes: state.counts.resumes ?? 0,
-    hours: (Date.now() - Date.parse(startedAt)) / 3_600_000,
-    modelCause: notes ? notes.likelyCause : null, nextSteps: notes?.nextStep ? [notes.nextStep] : [],
+  const explanations = answers(store.cache, itemsFor(facts.tests, facts.dependencies.packages));
+  const modelText = explanations.every(item => item.likelyCause || item.nextStep);
+  writeReport({ ...facts, runId, startedAt, resumes: state.counts.resumes ?? 0,
+    hours: ((cycle?.now() ?? Date.now()) - Date.parse(startedAt)) / 3_600_000,
+    explanations, nextSteps: explanations.flatMap(item => item.nextStep ? [`${item.name}: ${item.nextStep}`] : []),
   }, join(root, 'reports'));
-  renameSync(join(active, 'run.json'), join(store.directory, 'run.json'));
-  logger.log(notes ? 'info' : 'warn', notes ? 'Report written' : 'Report written; model text missing');
-  return { runId, status: result.status, modelText: !!notes };
+  if (!cycle) renameSync(join(active, 'run.json'), join(store.directory, 'run.json'));
+  logger.log(modelText ? 'info' : 'warn', modelText ? 'Report written' : 'Report written; model text missing');
+  return { runId, status: result.status, modelText, batches: facts.batches };
 }

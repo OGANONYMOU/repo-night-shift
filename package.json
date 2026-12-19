@@ -8,6 +8,8 @@
   },
   "scripts": {
     "smoke": "node --env-file-if-exists=.env scripts/smoke.ts",
+    "night": "if [ \"$(uname -s)\" = Darwin ]; then exec caffeinate -i node --env-file-if-exists=.env scripts/night.ts; else exec node --env-file-if-exists=.env scripts/night.ts; fi",
+    "plug-test": "node --env-file-if-exists=.env scripts/plug-test.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node --test 'test/**/*.test.ts'",

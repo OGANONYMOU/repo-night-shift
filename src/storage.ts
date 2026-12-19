@@ -82,11 +82,11 @@ function freeBytes(path: string) {
   return bavail * bsize;
 }
 
-export function startRun(directory = 'state', available = freeBytes): RunState {
+export function startRun(directory = 'state', available = freeBytes, now = Date.now(), counts: RunState['counts'] = {}): RunState {
   mkdirSync(directory, { recursive: true });
   if (available(directory) < 500_000_000) throw new Error('At least 500 MB free space required');
   if (readState(directory)) throw new Error('Resume or archive the existing run first');
-  const state: RunState = { schemaVersion: 1, runId: randomUUID(), startedAt: new Date().toISOString(), counts: {} };
+  const state: RunState = { schemaVersion: 1, runId: randomUUID(), startedAt: new Date(now).toISOString(), counts };
   writeState(state, directory);
   return state;
 }
