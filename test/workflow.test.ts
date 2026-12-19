@@ -101,19 +101,41 @@ test('partial command output is not reported as successful evidence', async t =>
   assert.doesNotMatch(f.report(), /minimist/);
 });
 
-for (const mode of ['error', 'timeout', 'malformed']) {
+for (const [answer, expected] of [
+  ['```text\nCAUSE: Refresh failed after 2 retries.\nNEXT: Check the handler.\n```', /Refresh failed after 2 retries[\s\S]*Check the handler/],
+  ['**Cause:** Late refresh', /Late refresh/],
+  ['next: Inspect retries', /Inspect retries/],
+] as const) {
+  test(`accept small-model reply: ${answer.slice(0, 8)}`, async t => {
+    const f = fixture(t);
+    const provider: Provider = { ...f.options.provider, async generate() { return { content: answer }; } };
+    const result = await runBatch({ ...f.options, provider });
+    assert.equal(result.modelText, true);
+    assert.match(f.report(), expected);
+    assert.doesNotMatch(f.report(), /```|undefined|Model text missing/);
+  });
+}
+
+for (const mode of ['error', 'refused', 'timeout', 'malformed']) {
   test(`model ${mode} leaves computed facts and labels missing text`, async t => {
     const f = fixture(t);
     const provider: Provider = { ...f.options.provider, async generate(request) {
       if (request.agent.id === 'collector') return { content: '[]' };
       if (mode === 'error') throw new Error('private model error');
+      if (mode === 'refused') throw new Error('fetch failed', { cause: { code: 'ECONNREFUSED' } });
       if (mode === 'timeout') return new Promise(() => {});
-      return { content: 'not JSON' };
+      return { content: 'not JSON Bearer privatevalue person@example.com ' + 'x'.repeat(220) + 'TAIL' };
     } };
     const result = await runBatch({ ...f.options, provider, timeoutMs: 30 });
     assert.equal(result.status, 'succeeded');
     assert.match(f.report(), /Model text missing/);
     assert.match(f.report(), /lodash.*70/);
     assert.doesNotMatch(f.report(), /private model error|not JSON/);
+    const folder = join(f.root, 'runs');
+    const log = readFileSync(join(folder, readdirSync(folder)[0]!), 'utf8');
+    const reasons = new Map([['error', 'bad response'], ['refused', 'connection refused'],
+      ['timeout', 'timeout'], ['malformed', 'parse failure: not JSON']]);
+    assert.ok(log.includes(reasons.get(mode)!));
+    assert.doesNotMatch(log, /privatevalue|person@example.com|TAIL|private model error/);
   });
 }

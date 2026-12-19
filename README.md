@@ -12,7 +12,7 @@ Run `cd fixtures/sample-app`, `npm ci`, then `npm test` for TAP output. Each of 
 
 ## Single-batch smoke test
 
-With the trusted fixture installed, start local Ollama with `llama3.1:8b` available, then run `npm run smoke` from the project root. See `.env.example` for defaults. This manual command runs the configured test command once, then `npm outdated --json` and `npm audit --json` (registry access required). It uses Ollama's local `/api/chat` endpoint without a key. Automated tests inject an offline provider and saved command results instead.
+With the trusted fixture installed, start local Ollama with `llama3.2:3b` available, then run `npm run smoke` from the project root. Node loads `.env` when present; shell variables take precedence. See `.env.example` for defaults. This manual command runs the configured test command once, then `npm outdated --json` and `npm audit --json` (registry access required). It uses Ollama's local `/api/chat` endpoint without a key. Automated tests inject an offline provider and saved command results instead.
 
 Evidence and Omega checkpoints live in `state/runs/<run-id>/`, logs in `runs/`, and the report in `reports/morning-report.md`. After an interruption, rerun the same command with the same target and configuration to resume. A completed run clears the active pointer, so the next invocation starts fresh. Do not start concurrent runs. If Triage cannot obtain valid short model text, the report still contains the measured results and labels the missing text; the smoke command exits nonzero. One batch is insufficient to classify a test as flaky.
 

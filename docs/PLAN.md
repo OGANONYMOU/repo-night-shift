@@ -7,7 +7,7 @@
 3. Use `fixtures/sample-app` for tunable timing, shared-state and randomness failures. Keep the intentionally vulnerable lodash and minimist dependencies confined to the fixture.
 4. Validate configuration, redact JSON Lines and console logs, restrict commands and environment, kill timed-out process groups, and save versioned state atomically. Refuse starts below 500 MB free. Limit output to 1 MB per command, logs to 50 MB per run and switch to counts only above 200 MB of state.
 5. Analyze saved evidence and render the report as specified below. Compute all counts, classifications, scores and summary numbers in TypeScript.
-6. Connect Collector and Triage as two Omega `agentStep` agents in one workflow with `defineWorkflow`, `toolStep` and `AgentWorkflowRunner`. Use local Ollama (`llama3.1:8b`) and a fake provider in tests. Save checkpoints with same-directory temporary writes, fsync and rename. See [architecture](ARCHITECTURE.md).
+6. Connect Collector and Triage as two Omega `agentStep` agents in one workflow with `defineWorkflow`, `toolStep` and `AgentWorkflowRunner`. Use local Ollama (`llama3.2:3b`) and a fake provider in tests. Save checkpoints with same-directory temporary writes, fsync and rename. See [architecture](ARCHITECTURE.md).
 7. Complete `night-loop.ts`, hourly dependency checks, signals and a plug test. Preserve the deadline, `lastRunAt` and occurrence IDs across restarts; resume without double counting. No Omega CLI or worker.
 
 Build previous-night comparison with Omega Memory, concurrent-run locking, stale temporary-file cleanup and additional parsers last if time permits.

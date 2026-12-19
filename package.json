@@ -7,7 +7,7 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "smoke": "node scripts/smoke.ts",
+    "smoke": "node --env-file-if-exists=.env scripts/smoke.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node --test 'test/**/*.test.ts'",

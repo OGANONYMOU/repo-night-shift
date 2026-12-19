@@ -3,7 +3,7 @@ import { parseEnv } from 'node:util';
 
 export const defaults = {
   MODEL_PROVIDER: 'ollama',
-  MODEL_NAME: 'llama3.1:8b',
+  MODEL_NAME: 'llama3.2:3b',
   MODEL_API_KEY: '',
   TARGET_REPO_PATH: './fixtures/sample-app',
   TEST_COMMAND: 'npm test',
@@ -31,9 +31,10 @@ export function parseConfig(env: NodeJS.ProcessEnv = {}) {
     }
     return value;
   }
-  if (get('MODEL_PROVIDER') !== 'ollama') invalid('MODEL_PROVIDER', 'expected ollama');
+  if (get('MODEL_PROVIDER') !== 'ollama') invalid('MODEL_PROVIDER', 'provider not configured; expected ollama');
   if (get('MODEL_API_KEY')) invalid('MODEL_API_KEY', 'leave empty for local Ollama');
   const model = get('MODEL_NAME');
+  if (!model) invalid('MODEL_NAME', 'model name empty');
   if (!/^[\w][\w.:/-]*$/.test(model)) invalid('MODEL_NAME', 'expected an Ollama model name');
   const command = get('TEST_COMMAND');
   if (!/^[\w./-]+(?: +[\w./:@=-]+)*$/.test(command)) invalid('TEST_COMMAND', 'expected executable and plain arguments');

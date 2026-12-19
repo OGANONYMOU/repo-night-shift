@@ -33,7 +33,7 @@ function loadCheckpoint(path: string, runId: string) {
 
 function readNotes(output: unknown) {
   if (!output || typeof output !== 'object' || !('content' in output) || typeof output.content !== 'string') return null;
-  return commentary(JSON.parse(output.content));
+  return commentary(output.content);
 }
 
 export async function runBatch(options: BatchOptions) {
@@ -59,7 +59,8 @@ export async function runBatch(options: BatchOptions) {
     logger.log('info', `RESUMED run ${runId} at step ${step}`);
   }
   const provider = options.provider ?? new OllamaChatProvider({ model: config.MODEL_NAME, timeoutMs });
-  const { runtime, workflow } = nightWorkflow(store, provider, timeoutMs);
+  const { runtime, workflow } = nightWorkflow(store, provider, timeoutMs,
+    reason => logger.log('error', `Triage model text missing: ${reason}`));
   const runner = new AgentWorkflowRunner({ runtime, journal: false, onEvent(event) {
     if (event.kind === 'workflow.checkpointed' && event.checkpoint) {
       atomicWrite(path, JSON.stringify(event.checkpoint));
@@ -78,7 +79,7 @@ export async function runBatch(options: BatchOptions) {
   const facts = store.analyze();
   writeReport({ ...facts, runId, startedAt, batches: 1, resumes: state.counts.resumes ?? 0,
     hours: (Date.now() - Date.parse(startedAt)) / 3_600_000,
-    modelCause: notes?.likelyCause ?? null, nextSteps: notes ? [notes.nextStep] : [],
+    modelCause: notes ? notes.likelyCause : null, nextSteps: notes?.nextStep ? [notes.nextStep] : [],
   }, join(root, 'reports'));
   renameSync(join(active, 'run.json'), join(store.directory, 'run.json'));
   logger.log(notes ? 'info' : 'warn', notes ? 'Report written' : 'Report written; model text missing');
