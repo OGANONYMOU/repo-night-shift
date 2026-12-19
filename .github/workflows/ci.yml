@@ -21,6 +21,23 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:coverage
+      - name: Verify SonarQube LCOV inputs
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync, statSync } from 'node:fs';
+          import { relative, resolve } from 'node:path';
+          const config = readFileSync('sonar-project.properties', 'utf8');
+          const sources = resolve(config.match(/^sonar\.sources=(.+)$/m)[1].trim());
+          const report = config.match(/^sonar\.javascript\.lcov\.reportPaths=(.+)$/m)[1].trim();
+          const lcov = readFileSync(report, 'utf8');
+          const files = [...lcov.matchAll(/^SF:(.+)$/gm)].map(match => match[1]);
+          if (!files.length || !/^DA:\d+,\d+/m.test(lcov)) throw new Error(`No line coverage in ${report}`);
+          for (const file of files) {
+            const path = relative(sources, file);
+            if (path.startsWith('../') || !statSync(file).isFile()) throw new Error(`Invalid LCOV source: ${file}`);
+          }
+          console.log(`Verified ${files.length} source paths in ${report} before scanning`);
+          NODE
       - name: SonarQube Cloud quality gate
         if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
