@@ -1,0 +1,15 @@
+node_modules/
+.npm-cache/
+coverage/
+.scannerwork/
+.env
+.env.*
+!.env.example
+/state/*
+/runs/*
+/reports/*
+!/state/.gitkeep
+!/runs/.gitkeep
+!/reports/.gitkeep
+!/runs/example-run.log
+!/reports/example-morning-report.md
